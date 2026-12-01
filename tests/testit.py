@@ -101,7 +101,7 @@ class TestFdpInstaller(unittest.TestCase):
 
     def test_6_fdp_env(self):
         """Verify fdp env outputs expected environment variables."""
-        result = self._pixi_run("fdp", "env")
+        result = self._pixi_run("python", "-m", "fdp", "env")
         self._assert_ok(result, "fdp env failed")
         for var in ["PTDATA_LOC", "PTDATA_LIBRARY", "XRD_PLUGINCONFDIR",
                      "default_tree_path", "MDS_PATH", "D3DATA"]:
@@ -110,7 +110,7 @@ class TestFdpInstaller(unittest.TestCase):
     def test_7_fdp_run_imports(self):
         """Verify toksearch_d3d imports under fdp run."""
         result = self._pixi_run(
-            "fdp", "run", "python", "-c",
+            "python", "-m", "fdp", "run", "python", "-c",
             "from toksearch_d3d import PtDataSignal; print('OK')",
         )
         self._assert_ok(result, "fdp run import failed")
@@ -139,7 +139,7 @@ class TestFdpInstaller(unittest.TestCase):
                 pelican_libs = sorted(libdir.glob("libXrdClPelican*"))
                 print(f"  Pelican libs: {[p.name for p in pelican_libs]}")
         """)
-        diag = self._pixi_run("fdp", "run", "python", "-c", diag_script)
+        diag = self._pixi_run("python", "-m", "fdp", "run", "python", "-c", diag_script)
         print(diag.stdout)
 
         script = textwrap.dedent("""\
@@ -149,13 +149,13 @@ class TestFdpInstaller(unittest.TestCase):
             assert len(result["times"]) > 0, "No times returned"
             print(f"Fetched {len(result['data'])} data points")
         """)
-        result = self._pixi_run("fdp", "run", "python", "-c", script)
+        result = self._pixi_run("python", "-m", "fdp", "run", "python", "-c", script)
         self._assert_ok(result, "PtDataSignal fetch failed")
         self.assertIn("Fetched", result.stdout)
 
     def test_9_fdp_ls(self):
         """Verify fdp ls can list the FDP root directory."""
-        result = self._pixi_run("fdp", "ls", "/fdp-d3d")
+        result = self._pixi_run("python", "-m", "fdp", "ls", "/fdp-d3d")
         self._assert_ok(result, "fdp ls failed")
         self.assertTrue(len(result.stdout.strip()) > 0, "fdp ls returned no output")
 
@@ -164,7 +164,7 @@ class TestFdpInstaller(unittest.TestCase):
 
     def test_10_skills_install(self):
         """Verify fdp skills install creates skill dirs in ~/.claude/skills/."""
-        result = self._pixi_run("fdp", "skills", "install")
+        result = self._pixi_run("python", "-m", "fdp", "skills", "install")
         self._assert_ok(result, "fdp skills install failed")
 
         skills_dir = Path.home() / ".claude" / "skills"
@@ -176,7 +176,7 @@ class TestFdpInstaller(unittest.TestCase):
 
     def test_11_skills_list(self):
         """Verify fdp skills list shows installed skills."""
-        result = self._pixi_run("fdp", "skills", "list")
+        result = self._pixi_run("python", "-m", "fdp", "skills", "list")
         self._assert_ok(result, "fdp skills list failed")
         for skill in ["toksearch-pipeline", "toksearch-d3d-ptdata"]:
             self.assertIn(skill, result.stdout, f"{skill!r} missing from fdp skills list output")
