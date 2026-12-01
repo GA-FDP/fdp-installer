@@ -120,12 +120,14 @@ def install_skills(target_dir):
         [
             "pixi", "run",
             "--manifest-path", str(target_dir / "pixi.toml"),
-            "fdp", "skills", "install",
+            # python -m fdp, not the console script: that is `fdp` before
+            # fdp 0.15.0 and `fdp-cli` since, and --core-version reaches both.
+            "python", "-m", "fdp", "skills", "install",
         ],
         text=True,
     )
     if result.returncode != 0:
-        print("Warning: skill installation failed. Run 'fdp skills install' manually.")
+        print("Warning: skill installation failed. Run 'pixi run python -m fdp skills install' manually.")
 
 
 def _print_device_selection_note():
