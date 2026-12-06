@@ -38,7 +38,6 @@ jobs:
 
       - name: Build Conda package
         env:
-          BEARER_TOKEN: ${{ secrets.BEARER_TOKEN }}
           # ga-dfl-labeler has __glibc <2.35 constraint from its build env;
           # override so it installs on newer Ubuntu CI runners
           CONDA_OVERRIDE_GLIBC: "2.28"
@@ -73,48 +72,70 @@ jobs:
           fi
           echo "version ${VERSION}: ${#built[@]} artifact(s)"
 
-      - name: Keep the built package for the macOS job and the upload
+      - name: Keep the built package for the live job and the upload
         uses: actions/upload-artifact@v4
         with:
           name: noarch-package
           path: ~/outdir/noarch/*.conda
           if-no-files-found: error
 
-  test_osx:
-    # The recipe test is the end-to-end one (tests/testit.py): fdp-install
-    # builds a real environment from the newest blessed fdp-core, then
-    # imports, fdp env/run/ls, a ptdata fetch and skills. On Apple Silicon
-    # that install is native, so this is the Mac acceptance test.
+  live:
+    # The end-to-end test (tests/testit.py), outside the recipe so the build
+    # never sees the token: fdp-install builds a real environment from the
+    # newest blessed fdp-core, then imports, fdp env/run/ls, a ptdata fetch
+    # and skills. Native on both platforms, so this is the acceptance test.
     if: "!startsWith(github.ref, 'refs/tags/release-')"
     needs: build_and_test
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash -el {0}
     steps:
+      # tests/ only: the end-to-end test must exercise the artifact.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+
       - uses: actions/download-artifact@v4
         with:
           name: noarch-package
-          path: pkg
+          path: channel/noarch
 
       - uses: prefix-dev/setup-pixi@v0.8.1
         with:
           pixi-version: latest
           run-install: false
 
-      - name: End-to-end install on Apple Silicon
+      - name: End-to-end install with the built package
         env:
           BEARER_TOKEN: ${{ secrets.BEARER_TOKEN }}
+          # ga-dfl-labeler has __glibc <2.35 from its build env; harmless on macOS.
+          CONDA_OVERRIDE_GLIBC: "2.28"
         run: |
-          pixi global install rattler-build
-          for f in pkg/*.conda; do
-            rattler-build test --package-file "$f" -c conda-forge
+          if [ -z "$BEARER_TOKEN" ]; then
+            echo "::warning::BEARER_TOKEN unset (fork PR?); the ptdata fetch and fdp ls will fail."
+          fi
+          pixi global install rattler-index
+          rattler-index fs channel
+          # A channel needs every subdir it is asked for, not just noarch.
+          for sub in linux-64 osx-arm64; do
+            mkdir -p channel/$sub
+            [ -f channel/$sub/repodata.json ] || \
+              echo "{\"info\":{\"subdir\":\"$sub\"},\"packages\":{},\"packages.conda\":{}}" \
+                > channel/$sub/repodata.json
           done
+          # fdp-installer comes only from the local channel: ga-fdp is not listed.
+          pixi exec -c "file://${PWD}/channel" -c conda-forge -s fdp-installer -s "python >=3.11" \
+            -- bash -c 'fdp-install --help >/dev/null && python tests/testit.py'
 
   upload:
     # After both platforms passed. Always staging; promotion is the release tag.
     if: startsWith(github.ref, 'refs/tags/staging-')
-    needs: [build_and_test, test_osx]
+    needs: [build_and_test, live]
     runs-on: ubuntu-latest
     defaults:
       run:
